@@ -1,1 +1,51 @@
+import streamlit as st
+import pandas as pd
+import plotly.graph_objects as go
+import requests
+import time
+from datetime import datetime
 
+st.set_page_config(page_title="SMC Grok Scanner - QQQ", layout="wide")
+st.title("🚀 SMC Live Scanner v2 + Grok • QQQ Only")
+
+API_KEY = "c39a34iad3ido5akhp70"
+SYMBOL = "QQQ"
+
+st.subheader(f"Real-time Analysis: {SYMBOL}")
+
+def get_data():
+    url = f"https://finnhub.io/api/v1/stock/candle?symbol={SYMBOL}&resolution=5&from={int(time.time())-86400*14}&to={int(time.time())}&token={API_KEY}"
+    resp = requests.get(url).json()
+    if resp.get('s') != 'ok':
+        return pd.DataFrame()
+    return pd.DataFrame({
+        'time': pd.to_datetime(resp['t'], unit='s'),
+        'open': resp['o'], 'high': resp['h'], 'low': resp['l'], 'close': resp['c'], 'vol': resp['v']
+    })
+
+df = get_data()
+
+if not df.empty:
+    latest_price = df['close'].iloc[-1]
+    ema50 = df['close'].ewm(span=50).mean().iloc[-1]
+    bias = "🟢 BULLISH" if latest_price > ema50 else "🔴 BEARISH"
+    
+    col1, col2, col3 = st.columns(3)
+    col1.metric("QQQ Price", f"{latest_price:.2f}")
+    col2.metric("Bias", bias)
+    col3.metric("Updated", datetime.now().strftime("%H:%M:%S"))
+    
+    # Chart
+    fig = go.Figure(data=[go.Candlestick(x=df['time'], open=df['open'], high=df['high'], low=df['low'], close=df['close'])])
+    fig.add_trace(go.Scatter(x=df['time'], y=df['close'].ewm(span=50).mean(), name="EMA50", line=dict(color='orange')))
+    st.plotly_chart(fig, use_container_width=True)
+    
+    st.subheader("🧠 Grok SMC/ICT Analysis")
+    if st.button("Analyze with Grok"):
+        st.info("Run `grok` CLI locally with prompt: 'SMC analysis for QQQ' for full AI insight.")
+    
+    st.dataframe(df.tail(10), use_container_width=True)
+else:
+    st.error("No data from Finnhub. Check API key or try again.")
+
+st.caption("QQQ SMC Scanner • Finnhub + xAI Grok Ready")
